@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>تطبيق الطقس الواقعي</title>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #4a90e2;
+            --text-color: #ffffff;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Tajawal', sans-serif;
+        }
+
+        body {
+            height: 100vh;
+            overflow: hidden;
+            background: linear-gradient(to bottom, var(--bg-color), #1e3c72);
+            transition: background 2s ease;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: var(--text-color);
+        }
+
+        /* خلفية الرسوميات الحية */
+        #weather-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        /* تأثير الشمس */
+        .sun {
+            position: absolute;
+            top: 10%;
+            left: 20%;
+            width: 120px;
+            height: 120px;
+            background: radial-gradient(circle, #fff9c4, #fbc02d);
+            border-radius: 50%;
+            box-shadow: 0 0 60px 20px rgba(251, 192, 45, 0.4);
+            animation: pulse 4s infinite alternate;
+            z-index: 0;
+            display: none;
+        }
+
+        /* تأثير القمر */
+        .moon {
+            position: absolute;
+            top: 10%;
+            left: 20%;
+            width: 80px;
+            height: 80px;
+            background: #e0e0e0;
+            border-radius: 50%;
+            box-shadow: 0 0 40px 10px rgba(255, 255, 255, 0.2), inset -15px -15px 0 0 #b0b0b0;
+            z-index: 0;
+            display: none;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(1); box-shadow: 0 0 60px 20px rgba(251, 192, 45, 0.4); }
+            100% { transform: scale(1.05); box-shadow: 0 0 80px 30px rgba(251, 192, 45, 0.6); }
+        }
+
+        /* واجهة المستخدم الزجاجية */
+        .app-container {
+            position: relative;
+            z-index: 10;
+            width: 90%;
+            max-width: 400px;
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border-radius: 24px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            padding: 30px;
+            text-align: center;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2);
+            animation: fadeIn 1s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .city-name {
+            font-size: 28px;
+            font-weight: 700;
+            margin-bottom: 5px;
+        }
+
+        .date-text {
+            font-size: 14px;
+            opacity: 0.8;
+            margin-bottom: 20px;
+        }
+
+        .weather-icon-main {
+            font-size: 80px;
+            line-height: 1;
+            margin-bottom: 10px;
+            filter: drop-shadow(0 0 10px rgba(255,255,255,0.5));
+        }
+
+        .temperature {
+            font-size: 80px;
+            font-weight: 700;
+            margin-bottom: 5px;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        .temperature span {
+            font-size: 30px;
+            margin-top: 15px;
+        }
+
+        .weather-desc {
+            font-size: 20px;
+            font-weight: 400;
+            margin-bottom: 30px;
+        }
+
+        .details-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+            border-top: 1px solid rgba(255, 255, 255, 0.2);
+            padding-top: 20px;
+        }
+
+        .detail-item {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 16px;
+        }
+
+        .detail-label {
+            font-size: 12px;
+            opacity: 0.8;
+            margin-bottom: 5px;
+        }
+
+        .detail-value {
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        .loading {
+            font-size: 18px;
+            animation: blink 1s infinite;
+        }
+
+        @keyframes blink { 50% { opacity: 0; } }
+    </style>
+</head>
+<body>
+
+    <!-- خلفيات الرسوميات -->
+    <div class="sun" id="sun"></div>
+    <div class="moon" id="moon"></div>
+    <canvas id="weather-canvas"></canvas>
+
+    <!-- واجهة التطبيق -->
+    <div class="app-container" id="app">
+        <div class="loading" id="loading">جاري جلب بيانات الطقس الدقيقة...</div>
+        
+        <div id="weather-content" style="display: none;">
+            <div class="city-name" id="city">جاري التحديد...</div>
+            <div class="date-text" id="date"></div>
+            
+            <div class="weather-icon-main" id="main-icon">⏳</div>
+            
+            <div class="temperature"><span id="temp">--</span><span>°</span></div>
+            
+            <div class="weather-desc" id="desc">--</div>
+            
+            <div class="details-grid">
+                <div class="detail-item">
+                    <div class="detail-label">الرياح</div>
+                    <div class="detail-value" id="wind">-- كم/س</div>
+                </div>
+                <div class="detail-item">
+                    <div class="detail-label">الرطوبة</div>
+                    <div class="detail-value" id="humidity">-- %</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // إعدادات الكانفاس للمطر
+        const canvas = document.getElementById('weather-canvas');
+        const ctx = canvas.getContext('2d');
+        let width, height;
+        let rainDrops = [];
+        let isRaining = false;
+
+        function resize() {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // كلاس المطر
+        class RainDrop {
+            constructor() {
+                this.x = Math.random() * width;
+                this.y = Math.random() * height;
+                this.length = Math.random() * 20 + 10;
+                this.speed = Math.random() * 10 + 10;
+                this.opacity = Math.random() * 0.5 + 0.2;
+                this.slant = 2; // ميلان المطر بسبب الرياح
+            }
+            update() {
+                this.y += this.speed;
+                this.x -= this.slant;
+                if (this.y > height) {
+                    this.y = -20;
+                    this.x = Math.random() * width;
+                }
+            }
+            draw() {
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y);
+                ctx.lineTo(this.x - this.slant, this.y + this.length);
+                ctx.strokeStyle = `rgba(255, 255, 255, ${this.opacity})`;
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            }
+        }
+
+        // محرك رسم المطر
+        function animateRain() {
+            ctx.clearRect(0, 0, width, height);
+            if (isRaining) {
+                if (rainDrops.length < 300) {
+                    rainDrops.push(new RainDrop());
+                }
+                rainDrops.forEach(drop => {
+                    drop.update();
+                    drop.draw();
+                });
+            }
+            requestAnimationFrame(animateRain);
+        }
+        animateRain();
+
+        // جلب البيانات الحقيقية من Open-Meteo (نفس دقة ECMWF)
+        async function fetchWeather(lat, lon, cityName) {
+            try {
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,is_day,precipitation,rain,weather_code,wind_speed_10m&timezone=auto`;
+                const response = await fetch(url);
+                const data = await response.json();
+                updateUI(data.current, cityName);
+            } catch (error) {
+                document.getElementById('loading').innerText = "حدث خطأ في جلب البيانات";
+            }
+        }
+
+        // تحديث واجهة المستخدم بناءً على الكود الجوي (WMO Weather interpretation codes)
+        function updateUI(current, cityName) {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('weather-content').style.display = 'block';
+
+            document.getElementById('city').innerText = cityName || "موقعك الحالي";
+            document.getElementById('temp').innerText = Math.round(current.temperature_2m);
+            document.getElementById('wind').innerText = Math.round(current.wind_speed_10m) + " كم/س";
+            document.getElementById('humidity').innerText = current.relative_humidity_2m + " %";
+            
+            // التاريخ
+            const date = new Date();
+            const options = { weekday: 'long', month: 'long', day: 'numeric' };
+            document.getElementById('date').innerText = date.toLocaleDateString('ar-EG', options);
+
+            const iconEl = document.getElementById('main-icon');
+            const descEl = document.getElementById('desc');
+            const sun = document.getElementById('sun');
+            const moon = document.getElementById('moon');
+            const body = document.body;
+
+            // إخفاء العناصر أولاً
+            sun.style.display = 'none';
+            moon.style.display = 'none';
+            isRaining = false;
+            ctx.clearRect(0, 0, width, height);
+
+            const code = current.weather_code;
+            const isDay = current.is_day === 1;
+
+            // تغيير الخلفية (ليل أو نهار)
+            if (isDay) {
+                body.style.background = "linear-gradient(to bottom, #4a90e2, #1e3c72)";
+                sun.style.display = 'block';
+            } else {
+                body.style.background = "linear-gradient(to bottom, #0f172a, #1e293b)";
+                moon.style.display = 'block';
+            }
+
+            // تحديد الأيقونة والرسوميات بناءً على كود الطقس (WMO Codes)
+            if (code === 0) {
+                iconEl.innerText = isDay ? "☀️" : "🌙";
+                descEl.innerText = "صافي";
+            } else if (code >= 1 && code <= 3) {
+                iconEl.innerText = isDay ? "⛅" : "☁️";
+                descEl.innerText = "غائم جزئياً";
+            } else if (code >= 45 && code <= 48) {
+                iconEl.innerText = "🌫️";
+                descEl.innerText = "ضباب";
+            } else if (code >= 51 && code <= 67) {
+                iconEl.innerText = "🌧️";
+                descEl.innerText = "أمطار";
+                isRaining = true;
+            } else if (code >= 71 && code <= 77) {
+                iconEl.innerText = "❄️";
+                descEl.innerText = "ثلوج";
+            } else if (code >= 80 && code <= 82) {
+                iconEl.innerText = "🌦️";
+                descEl.innerText = "زخات مطر";
+                isRaining = true;
+            } else if (code >= 95) {
+                iconEl.innerText = "⛈️";
+                descEl.innerText = "عواصف رعدية";
+                isRaining = true;
+            } else {
+                iconEl.innerText = "🌤️";
+                descEl.innerText = "طقس معتدل";
+            }
+        }
+
+        // جلب الموقع
+        function init() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        // جلب اسم المدينة عبر واجهة عكسية مجانية
+                        fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${position.coords.latitude}&longitude=${position.coords.longitude}&localityLanguage=ar`)
+                        .then(res => res.json())
+                        .then(data => {
+                            let city = data.city || data.locality || "موقعك";
+                            fetchWeather(position.coords.latitude, position.coords.longitude, city);
+                        })
+                        .catch(() => {
+                            fetchWeather(position.coords.latitude, position.coords.longitude, "موقعك الحالي");
+                        });
+                    },
+                    (error) => {
+                        // إذا رفض المستخدم الموقع، نجلب طقس بغداد كافتراضي
+                        fetchWeather(33.3152, 44.3661, "بغداد (افتراضي)");
+                    }
+                );
+            } else {
+                fetchWeather(33.3152, 44.3661, "بغداد (افتراضي)");
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
