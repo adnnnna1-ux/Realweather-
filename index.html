@@ -225,7 +225,7 @@
                 this.length = Math.random() * 20 + 10;
                 this.speed = Math.random() * 10 + 10;
                 this.opacity = Math.random() * 0.5 + 0.2;
-                this.slant = 2; // ميلان المطر بسبب الرياح
+                this.slant = 2; 
             }
             update() {
                 this.y += this.speed;
@@ -261,7 +261,7 @@
         }
         animateRain();
 
-        // جلب البيانات الحقيقية من Open-Meteo (نفس دقة ECMWF)
+        // دالة جلب الطقس
         async function fetchWeather(lat, lon, cityName) {
             try {
                 const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,is_day,precipitation,rain,weather_code,wind_speed_10m&timezone=auto`;
@@ -269,11 +269,11 @@
                 const data = await response.json();
                 updateUI(data.current, cityName);
             } catch (error) {
-                document.getElementById('loading').innerText = "حدث خطأ في جلب البيانات";
+                document.getElementById('loading').innerText = "فشل الاتصال بالإنترنت. يرجى المحاولة لاحقاً.";
             }
         }
 
-        // تحديث واجهة المستخدم بناءً على الكود الجوي (WMO Weather interpretation codes)
+        // تحديث الواجهة
         function updateUI(current, cityName) {
             document.getElementById('loading').style.display = 'none';
             document.getElementById('weather-content').style.display = 'block';
@@ -343,32 +343,46 @@
             }
         }
 
-        // جلب الموقع
+        // جلب الموقع مع مهلة زمنية (Timeout) لتجنب التعليق
         function init() {
+            document.getElementById('loading').innerText = "جاري تحديد موقعك...";
+            
             if (navigator.geolocation) {
+                // إذا لم يستجب المتصفح خلال 4 ثواني، سيتم جلب طقس بغداد
+                const geoOptions = { timeout: 4000, maximumAge: 60000 };
+                
                 navigator.geolocation.getCurrentPosition(
                     (position) => {
-                        // جلب اسم المدينة عبر واجهة عكسية مجانية
-                        fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${position.coords.latitude}&longitude=${position.coords.longitude}&localityLanguage=ar`)
+                        const lat = position.coords.latitude;
+                        const lon = position.coords.longitude;
+                        document.getElementById('loading').innerText = "جاري جلب اسم المدينة...";
+                        
+                        fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=ar`)
                         .then(res => res.json())
                         .then(data => {
-                            let city = data.city || data.locality || "موقعك";
-                            fetchWeather(position.coords.latitude, position.coords.longitude, city);
+                            let city = data.city || data.locality || "موقعك الحالي";
+                            document.getElementById('loading').innerText = "جاري جلب حالة الطقس...";
+                            fetchWeather(lat, lon, city);
                         })
                         .catch(() => {
-                            fetchWeather(position.coords.latitude, position.coords.longitude, "موقعك الحالي");
+                            document.getElementById('loading').innerText = "جاري جلب حالة الطقس...";
+                            fetchWeather(lat, lon, "موقعك الحالي");
                         });
                     },
                     (error) => {
-                        // إذا رفض المستخدم الموقع، نجلب طقس بغداد كافتراضي
+                        // في حال رفض الموقع أو انتهاء الوقت، يتم جلب طقس بغداد
+                        document.getElementById('loading').innerText = "جاري جلب بيانات بغداد...";
                         fetchWeather(33.3152, 44.3661, "بغداد (افتراضي)");
-                    }
+                    },
+                    geoOptions
                 );
             } else {
+                document.getElementById('loading').innerText = "جاري جلب بيانات بغداد...";
                 fetchWeather(33.3152, 44.3661, "بغداد (افتراضي)");
             }
         }
 
+        // تشغيل التطبيق
         init();
     </script>
 </body>
